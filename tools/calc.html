@@ -32,7 +32,7 @@
             font-weight: bold;
             color: #34495e;
         }
-        input[type="date"] {
+        input[type="date"], select {
             width: 100%;
             padding: 10px;
             border: 1px solid #ddd;
@@ -82,6 +82,27 @@
             font-size: 1.2em;
             font-weight: bold;
             margin: 10px 0;
+            color: #2c3e50;
+        }
+        .warranty-detail {
+            background-color: #f8f9fa;
+            padding: 15px;
+            border-radius: 4px;
+            margin: 15px 0;
+        }
+        .detail-item {
+            display: flex;
+            justify-content: space-between;
+            margin: 8px 0;
+            padding-bottom: 8px;
+            border-bottom: 1px solid #e9ecef;
+        }
+        .detail-label {
+            font-weight: bold;
+            color: #495057;
+        }
+        .detail-value {
+            color: #212529;
         }
         .rule-explanation {
             font-size: 0.9em;
@@ -134,6 +155,17 @@
             <input type="date" id="installDate">
         </div>
         
+        <div class="input-group">
+            <label for="extraWarranty">额外购买保修合同：</label>
+            <select id="extraWarranty">
+                <option value="0">无</option>
+                <option value="1">1年</option>
+                <option value="2">2年</option>
+                <option value="3">3年</option>
+                <option value="4">4年</option>
+            </select>
+        </div>
+        
         <button onclick="calculateWarranty()">计算保修到期日</button>
         
         <div id="result" class="result">
@@ -141,13 +173,28 @@
             <div id="warrantyDate" class="date-display"></div>
             <div id="statusIndicator"></div>
             <div id="daysLeft"></div>
-            <div class="modification-note">
+            
+            <div class="warranty-detail">
+                <div class="detail-item">
+                    <span class="detail-label">标准保修到期：</span>
+                    <span id="standardWarrantyDate" class="detail-value"></span>
+                </div>
+                <div class="detail-item">
+                    <span class="detail-label">额外保修期限：</span>
+                    <span id="extraWarrantyPeriod" class="detail-value"></span>
+                </div>
+                <div class="detail-item">
+                    <span class="detail-label">最终保修到期：</span>
+                    <span id="finalWarrantyDate" class="detail-value"></span>
+                </div>
             </div>
+                        
             <div class="rule-explanation">
                 <p><strong>计算规则：</strong></p>
                 <p>• 发货日期 + 15个月 - 1天</p>
                 <p>• 安装日期 + 12个月 - 1天</p>
-                <p>以上两个日期中较早的日期为保修到期日</p>
+                <p>• 取以上两个日期中较早的日期作为标准保修到期日</p>
+                <p>• 根据选择的额外保修年限，在标准保修到期日基础上增加相应年限</p>
             </div>
         </div>
     </div>
@@ -162,9 +209,10 @@
         };
         
         function calculateWarranty() {
-            // 获取输入日期
+            // 获取输入日期和额外保修选择[5](@ref)
             const shipDateInput = document.getElementById('shipDate').value;
             const installDateInput = document.getElementById('installDate').value;
+            const extraWarrantyValue = parseInt(document.getElementById('extraWarranty').value);
             
             // 验证输入
             if (!shipDateInput || !installDateInput) {
@@ -190,49 +238,62 @@
             warrantyFromInstall.setMonth(warrantyFromInstall.getMonth() + 12);
             warrantyFromInstall.setDate(warrantyFromInstall.getDate() - 1); // 减一天
             
-            // 取较早的日期作为保修到期日
-            let warrantyExpiry;
+            // 取较早的日期作为标准保修到期日
+            let standardWarrantyExpiry;
             if (warrantyFromShip < warrantyFromInstall) {
-                warrantyExpiry = warrantyFromShip;
+                standardWarrantyExpiry = new Date(warrantyFromShip);
             } else {
-                warrantyExpiry = warrantyFromInstall;
+                standardWarrantyExpiry = new Date(warrantyFromInstall);
+            }
+            
+            // 计算最终保修到期日（标准保修 + 额外保修）
+            let finalWarrantyExpiry = new Date(standardWarrantyExpiry);
+            if (extraWarrantyValue > 0) {
+                finalWarrantyExpiry.setFullYear(finalWarrantyExpiry.getFullYear() + extraWarrantyValue);
             }
             
             // 显示结果
-            displayResult(warrantyExpiry, warrantyFromShip, warrantyFromInstall);
+            displayResult(standardWarrantyExpiry, finalWarrantyExpiry, extraWarrantyValue);
         }
         
-        function displayResult(expiryDate, fromShip, fromInstall) {
+        function displayResult(standardExpiry, finalExpiry, extraYears) {
             const resultDiv = document.getElementById('result');
             const warrantyDateElement = document.getElementById('warrantyDate');
             const statusIndicatorElement = document.getElementById('statusIndicator');
             const daysLeftElement = document.getElementById('daysLeft');
+            const standardWarrantyElement = document.getElementById('standardWarrantyDate');
+            const extraWarrantyElement = document.getElementById('extraWarrantyPeriod');
+            const finalWarrantyElement = document.getElementById('finalWarrantyDate');
             
             // 格式化日期显示
             const options = { year: 'numeric', month: 'long', day: 'numeric' };
-            const formattedExpiry = expiryDate.toLocaleDateString('zh-CN', options);
+            const formattedStandard = standardExpiry.toLocaleDateString('zh-CN', options);
+            const formattedFinal = finalExpiry.toLocaleDateString('zh-CN', options);
             
-            warrantyDateElement.textContent = formattedExpiry;
+            // 显示最终保修日期
+            warrantyDateElement.textContent = formattedFinal;
+            
+            // 显示详细信息
+            standardWarrantyElement.textContent = formattedStandard;
+            extraWarrantyElement.textContent = extraYears > 0 ? `${extraYears}年` : '无';
+            finalWarrantyElement.textContent = formattedFinal;
             
             // 计算剩余天数
             const today = new Date();
-            const timeDiff = expiryDate.getTime() - today.getTime();
+            const timeDiff = finalExpiry.getTime() - today.getTime();
             const daysLeft = Math.ceil(timeDiff / (1000 * 3600 * 24));
             
             // 设置状态和样式
-            let statusText, statusClass, statusIndicator;
+            let statusClass, statusIndicator;
             if (daysLeft < 0) {
-                statusText = "已过期";
                 statusClass = "expired";
                 statusIndicator = "<span class='status-indicator status-expired'>已过期</span>";
                 daysLeftElement.textContent = `保修期已过期 ${Math.abs(daysLeft)} 天`;
             } else if (daysLeft <= 30) {
-                statusText = "即将到期";
                 statusClass = "expiring";
                 statusIndicator = "<span class='status-indicator status-expiring'>即将到期</span>";
                 daysLeftElement.textContent = `保修期剩余 ${daysLeft} 天`;
             } else {
-                statusText = "有效期内";
                 statusClass = "active";
                 statusIndicator = "<span class='status-indicator status-active'>有效期内</span>";
                 daysLeftElement.textContent = `保修期剩余 ${daysLeft} 天`;
